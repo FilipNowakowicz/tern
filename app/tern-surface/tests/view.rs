@@ -4244,6 +4244,38 @@ fn folded_work_blocks_mount_as_stubs_or_not_at_all_and_do_not_delay_the_bottom_a
 	);
 }
 
+/// A frame that deletes user cards and gives their ids to calls of a folded
+/// run leaves nothing of the cards behind.
+#[test]
+fn folded_calls_reusing_the_ids_of_deleted_messages_show_no_old_message() {
+	let mut pane = Pane::new();
+	pane.work = true;
+	// The run folds at once, with no closing animation to draw it first.
+	pane.app.ui.set_reduced_motion(true);
+	let user = |id: &str| {
+		json!({"id": id, "k": "card", "p": {"role": "omp.user"}, "c": [
+			{"id": format!("{id}.md"), "k": "md", "p": {"text": format!("Message {id}")}},
+		]})
+	};
+	pane.main(&[user("x"), user("y"), answer("a")]);
+	let shown = |pane: &Pane| pane.app.ui.text_content(pane.region());
+	assert!(shown(&pane).contains("Message x"));
+	pane.frame(json!([
+		["del", "x"],
+		["del", "y"],
+		["add", "x", "main", "a", bash("x", "Build it", "done")],
+		["add", "y", "main", "a", bash("y", "Test it", "done")],
+	]));
+	pane.sync();
+	assert_eq!(with_class(&pane, "sf-work-head").len(), 1, "the calls are one folded run");
+	for id in ["x", "y"] {
+		assert!(folds(&pane, id), "{id} folds with its run");
+		assert_ne!(pane.attr(id, "data-role").as_deref(), Some("omp.user"), "{id} is no user card");
+		assert!(pane.el(&format!("{id}.md")).is_none(), "{id} lets its message go");
+	}
+	assert!(!shown(&pane).contains("Message"));
+}
+
 /// A run holding far more steps under its "+N" than the engine mounts live
 /// rows: the steps it holds take no room and are no items of their own, so
 /// the window reaches the blocks after the run on the same screen.

@@ -1452,14 +1452,19 @@ fn mount_block(cx: &mut Cx<'_>, id: &Arc<str>) -> Option<(NodeId, bool)> {
 	// anyway) or keeps the stub it has; `sync_node` hydrates it in place
 	// when the fold opens.
 	if cx.st.transcript.blocks.folded.contains(&**id) {
+		let node = cx.doc().get(id)?;
 		if let Some(m) = cx.st.nodes.get_mut(&**id) {
-			m.drawn = cx.st.walk.pass;
-			return Some((m.el, false));
+			if m.kind == node.kind() && m.tag == kinds::tag(node) {
+				m.drawn = cx.st.walk.pass;
+				return Some((m.el, false));
+			}
+			// The id was deleted and given to another block in one frame: what
+			// it drew is not this block's, so it starts over as a stub.
+			drop_node(cx.ui, cx.st, cx.surface.doc(), id);
 		}
 		if cx.st.walk.orphans.contains_key(&**id) {
 			return sync_node(cx, id).map(|el| (el, false));
 		}
-		let node = cx.doc().get(id)?;
 		let el = cx.ui.create(kinds::tag(node));
 		cx.ui.add_class(el, "sf");
 		cx.ui.add_class(el, "sf-work");
