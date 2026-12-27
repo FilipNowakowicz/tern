@@ -52,7 +52,7 @@ pub(super) fn sync_region(cx: &mut Cx<'_>, id: &str, el: NodeId, reflow: bool) -
 		.st
 		.nodes
 		.remove_entry(id)
-		.unwrap_or_else(|| (id.to_owned().into(), Mounted::new(node, el)));
+		.unwrap_or_else(|| (id.to_owned().into(), Mounted::new(doc, node, el)));
 	let force = cx.st.look.force;
 	let epoch = doc.node_epoch(node);
 	let subtree = doc.subtree_epoch(node);
@@ -1453,13 +1453,15 @@ fn mount_block(cx: &mut Cx<'_>, id: &Arc<str>) -> Option<(NodeId, bool)> {
 	// when the fold opens.
 	if cx.st.transcript.blocks.folded.contains(&**id) {
 		let node = cx.doc().get(id)?;
+		let birth = cx.doc().birth_epoch(node);
 		if let Some(m) = cx.st.nodes.get_mut(&**id) {
-			if m.kind == node.kind() && m.tag == kinds::tag(node) {
+			if m.born == birth {
 				m.drawn = cx.st.walk.pass;
 				return Some((m.el, false));
 			}
-			// The id was deleted and given to another block in one frame: what
-			// it drew is not this block's, so it starts over as a stub.
+			// The id was deleted and given to another block in one frame, of
+			// the same kind or not: what it drew is not this block's, so it
+			// starts over as a stub.
 			drop_node(cx.ui, cx.st, cx.surface.doc(), id);
 		}
 		if cx.st.walk.orphans.contains_key(&**id) {
@@ -1470,7 +1472,7 @@ fn mount_block(cx: &mut Cx<'_>, id: &Arc<str>) -> Option<(NodeId, bool)> {
 		cx.ui.add_class(el, "sf-work");
 		cx.ui.add_class(el, "sf-folded");
 		cx.ui.set_attr(el, "data-id", id.to_string());
-		let mut m = Mounted::new(node, el);
+		let mut m = Mounted::new(cx.doc(), node, el);
 		m.folded_stub = true;
 		m.drawn = cx.st.walk.pass;
 		cx.st.nodes.insert(id.to_string(), m);
